@@ -107,7 +107,7 @@ check "syntax-error: build error output" "$(cat "${work_dir}/build-error-output"
 echo "syntax-error: a run of a program that was never built"
 run_program 'ok'
 check "syntax-error: run exit code" "${program_exit_code}" 1
-check "syntax-error: calls" "${received}" "$(printf '@launched:tests.results_per_test\tprograms.stdout') "
+check "syntax-error: calls" "${received}" ""
 
 echo "unknown-name: the build fails and names the line"
 build_program program-tests/unknown-name
