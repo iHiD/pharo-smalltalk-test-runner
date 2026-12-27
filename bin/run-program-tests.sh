@@ -41,6 +41,7 @@ run_program() {
         moves=0
         while IFS=$'\t' read -r name line <&3; do
             echo "${name}:${line}" >> "${work_dir}/received"
+            case "${name}" in @*) continue ;; esac
             case "${name}" in
                 can_move)
                     if [[ "${moves}" -lt 2 ]]; then printf 'ok\ttrue\n' >&4; else printf 'ok\tfalse\n' >&4; fi
@@ -72,7 +73,7 @@ check() {
     fi
 }
 
-expected_calls="program_started:0 can_move:5 move:6 can_move:5 move:6 can_move:5 turn_left:9 "
+expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout') program_started:0 can_move:5 move:6 can_move:5 move:6 can_move:5 turn_left:9 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -106,7 +107,7 @@ check "syntax-error: build error output" "$(cat "${work_dir}/build-error-output"
 echo "syntax-error: a run of a program that was never built"
 run_program 'ok'
 check "syntax-error: run exit code" "${program_exit_code}" 1
-check "syntax-error: calls" "${received}" ""
+check "syntax-error: calls" "${received}" "$(printf '@launched:tests.results_per_test\tprograms.stdout') "
 
 echo "unknown-name: the build fails and names the line"
 build_program program-tests/unknown-name
