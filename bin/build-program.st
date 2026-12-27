@@ -1,0 +1,22 @@
+| folder source line fail |
+folder := FileSystem workingDirectory.
+(MCSnapshot fromDefinitions: ((folder filesMatching: '*.class.st') flatCollect: [ :file |
+	TonelParser parseString: file contents ])) install.
+source := (folder / 'main.st') contents.
+line := [ :position |
+	((source first: (position - 1 min: source size)) occurrencesOf: Character lf) + 1 ].
+fail := [ :position :message |
+	Stdio stderr << 'main.st:' << (line value: position) printString << ': ' << message; lf; flush.
+	Smalltalk exit: 1 ].
+Smalltalk globals at: #Program put: ([
+	Smalltalk compiler
+		source: source;
+		noPattern: true;
+		compile ]
+	on: SyntaxErrorNotification , OCUndeclaredVariableWarning
+	do: [ :problem |
+		(problem isKindOf: SyntaxErrorNotification) ifTrue: [
+			fail value: problem location value: problem errorMessage ].
+		problem node name first isUppercase ifTrue: [
+			fail value: problem node start value: 'Unknown name ' , problem node name ].
+		problem resume: problem declareUndefined ])

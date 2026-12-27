@@ -60,3 +60,23 @@ docker run \
     --mount type=bind,src=$PWD/$3,dst=/output \
     exercism/pharo-smalltalk-test-runner $1 /solution/ /output/
 ```
+
+## Running a program
+
+A caller that runs one program several times builds it once, so building and running are two scripts.
+
+A program is a folder with a `main.st` file, which holds plain Smalltalk statements, as a Playground does.
+The folder can also hold classes in Tonel format, in `*.class.st` files.
+
+`./bin/build-program.sh <program-dir>` copies the test runner's `Pharo.image` to `program.image` in that folder, loads the folder's classes into it, compiles `main.st` as one method without running it, and saves the image.
+A syntax error stops the build, and the script writes it to the error output with its line, as `main.st:3: ']' expected`.
+A name that starts with a capital letter and isn't a class or a global also stops the build, as `main.st:3: Unknown name Maez`.
+A lower-case name that `main.st` uses without declaring it is a variable, as in a Playground.
+
+`./bin/run-program.sh <program-dir>` starts Pharo from `program.image` and runs the compiled `main.st` once.
+The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script.
+The program inherits them, and its library uses them to send each call to the caller and read the reply.
+The program's output and exit code are its own.
+If the program stops with an error, the script writes the error to the error output with the line of `main.st` that was running, as `main.st:3: ZeroDivide`, and exits with 1.
+
+`./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.

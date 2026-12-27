@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+
+# Synopsis:
+# Test bin/build-program.sh and bin/run-program.sh by building the programs in
+# program-tests/ and running them with a stand-in for the caller on the other
+# end of the two named pipes.
+
+# Output:
+# Outputs what differs from the expected calls, output and exit codes.
+
+# Example:
+# ./bin/run-program-tests.sh
+
+exit_code=0
+work_dir=$(mktemp -d)
+
+# Copies a program's folder to a place the build can write to, and builds it.
+# $1: program folder
+build_program() {
+    rm -rf "${work_dir}/program"
+    cp -r "$1" "${work_dir}/program"
+    bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2> "${work_dir}/build-error-output"
+    build_exit_code=$?
+}
+
+# Runs the built program, records each call as name:line, and answers each one.
+# The program can move twice, and the test chooses the reply to turn_left.
+# $1: reply to turn_left
+run_program() {
+    rm -f "${work_dir}/calls" "${work_dir}/replies"
+    mkfifo "${work_dir}/calls" "${work_dir}/replies"
+    : > "${work_dir}/received"
+
+    INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
+        bin/run-program.sh "${work_dir}/program" > "${work_dir}/output" 2> "${work_dir}/error-output" &
+    program=$!
+
+    # A program that never opens the pipes would leave these opens waiting, so they run in the background.
+    (
+        exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
+        moves=0
+        while IFS=$'\t' read -r name line <&3; do
+            echo "${name}:${line}" >> "${work_dir}/received"
+            case "${name}" in
+                can_move)
+                    if [[ "${moves}" -lt 2 ]]; then printf 'ok\ttrue\n' >&4; else printf 'ok\tfalse\n' >&4; fi
+                    ;;
+                move)
+                    moves=$((moves + 1))
+                    printf 'ok\n' >&4
+                    ;;
+                turn_left) printf '%b\n' "$1" >&4 ;;
+                *) printf 'ok\n' >&4 ;;
+            esac
+        done
+    ) &
+    caller=$!
+
+    wait "${program}"
+    program_exit_code=$?
+    kill "${caller}" 2> /dev/null
+    wait "${caller}" 2> /dev/null
+    received=$(tr '\n' ' ' < "${work_dir}/received")
+    output=$(tr '\n' ' ' < "${work_dir}/output")
+    error_output=$(tr '\n' ' ' < "${work_dir}/error-output")
+}
+
+check() {
+    if [[ "$2" != "$3" ]]; then
+        echo "$1: expected '$3', got '$2'"
+        exit_code=1
+    fi
+}
+
+expected_calls="program_started:0 can_move:5 move:6 can_move:5 move:6 can_move:5 turn_left:9 "
+
+echo "maze: one build, then three runs of it"
+build_program program-tests/maze
+check "maze: build exit code" "${build_exit_code}" 0
+check "maze: build output" "$(cat "${work_dir}/build-output")" ""
+check "maze: build error output" "$(cat "${work_dir}/build-error-output")" ""
+# The runs below would fail if they needed the code, because only the built image is left.
+rm "${work_dir}"/program/*.st
+
+run_program 'ok'
+check "maze, ok: calls" "${received}" "${expected_calls}"
+check "maze, ok: output" "${output}" "Starting Finished after 2 moves "
+check "maze, ok: error output" "${error_output}" ""
+check "maze, ok: exit code" "${program_exit_code}" 0
+
+run_program 'done'
+check "maze, done: calls" "${received}" "${expected_calls}"
+check "maze, done: output" "${output}" "Starting "
+check "maze, done: exit code" "${program_exit_code}" 0
+
+run_program 'error\tYou walked into a wall'
+check "maze, error: calls" "${received}" "${expected_calls}"
+check "maze, error: output" "${output}" "Starting "
+check "maze, error: exit code" "${program_exit_code}" 1
+
+echo "syntax-error: the build fails and names the line"
+build_program program-tests/syntax-error
+check "syntax-error: build exit code" "${build_exit_code}" 1
+check "syntax-error: build error output" "$(cat "${work_dir}/build-error-output")" "main.st:3: ']' expected"
+
+echo "syntax-error: a run of a program that was never built"
+run_program 'ok'
+check "syntax-error: run exit code" "${program_exit_code}" 1
+check "syntax-error: calls" "${received}" ""
+
+echo "unknown-name: the build fails and names the line"
+build_program program-tests/unknown-name
+check "unknown-name: build exit code" "${build_exit_code}" 1
+check "unknown-name: build error output" "$(cat "${work_dir}/build-error-output")" "main.st:3: Unknown name Maez"
+
+echo "runtime-error: the run fails and names the line"
+build_program program-tests/runtime-error
+check "runtime-error: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "runtime-error: output" "${output}" "Starting 10 "
+check "runtime-error: error output" "${error_output}" "main.st:3: ZeroDivide "
+check "runtime-error: exit code" "${program_exit_code}" 1
+
+if [[ ${exit_code} -eq 0 ]]; then
+    echo "run-program tests passed"
+fi
+
+exit ${exit_code}
