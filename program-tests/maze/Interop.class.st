@@ -6,8 +6,11 @@ Class {
 	#superclass : #Object,
 	#classVars : [
 		'Calls',
+		'LastWritten',
 		'Lock',
-		'Replies'
+		'Replies',
+		'Stdout',
+		'StdoutLine'
 	],
 	#category : #Interop
 }
@@ -41,6 +44,56 @@ Interop class >> exec: function withArguments: arguments [
 		  self request: function line: line arguments: arguments ]
 ]
 
+{ #category : #events }
+Interop class >> event: fields [
+	"Sends an event from the test runner, such as @line_started, which gets no reply.
+	Events wait in the pipe's buffer until the next call or flush, so a long loop doesn't write each one on its own."
+
+	(Lock ifNil: [ Lock := Mutex new ]) critical: [
+		Calls ifNil: [ self openPipes ].
+		self sendStdout.
+		self write: fields ]
+]
+
+{ #category : #events }
+Interop class >> flush [
+	"Sends what is waiting in the buffer. The test runner calls this before the program ends."
+
+	(Lock ifNil: [ Lock := Mutex new ]) critical: [
+		Calls ifNil: [ ^ self ].
+		self sendStdout.
+		Calls flush ]
+]
+
+{ #category : #events }
+Interop class >> stdout: text line: line [
+	"Sends what the program printed on a line as one @stdout_written.
+	The text waits until it ends a line, the program prints on another line, or another event or call is sent."
+
+	(Lock ifNil: [ Lock := Mutex new ]) critical: [
+		Calls ifNil: [ self openPipes ].
+		(Stdout notNil and: [ StdoutLine ~= line ]) ifTrue: [ self sendStdout ].
+		Stdout ifNil: [
+			Stdout := WriteStream on: String new.
+			StdoutLine := line ].
+		Stdout nextPutAll: text.
+		(text includes: Character lf) ifTrue: [ self sendStdout ] ]
+]
+
+{ #category : #private }
+Interop class >> escape: field [
+	"Inside a field, a tab is written \t, a new line \n, a carriage return \r and a backslash \\."
+
+	^ String streamContents: [ :stream |
+		  (field ifNil: [ '' ]) asString do: [ :character |
+			  character = $\ ifTrue: [ stream nextPutAll: '\\' ] ifFalse: [
+				  character = Character tab ifTrue: [ stream nextPutAll: '\t' ] ifFalse: [
+					  character = Character lf ifTrue: [ stream nextPutAll: '\n' ] ifFalse: [
+						  character = Character cr
+							  ifTrue: [ stream nextPutAll: '\r' ]
+							  ifFalse: [ stream nextPut: character ] ] ] ] ] ]
+]
+
 { #category : #private }
 Interop class >> openPipes [
 	"Loading this class runs no code, because the build loads it too.
@@ -65,15 +118,25 @@ Interop class >> readLine [
 Interop class >> request: function line: line arguments: arguments [
 
 	| call reply tab |
+	self sendStdout.
 	call := String streamContents: [ :stream |
 		        stream << function << String tab << line printString.
 		        arguments do: [ :each | stream << String tab << (self text: each) ].
 		        stream lf ].
 	Calls nextPutAll: call utf8Encoded; flush.
+	LastWritten := call.
 	reply := self readLine.
 	tab := reply indexOf: Character tab.
 	(reply beginsWith: 'ok') ifTrue: [ ^ tab = 0 ifTrue: [ '' ] ifFalse: [ reply allButFirst: tab ] ].
 	self stop: ((reply beginsWith: 'done') ifTrue: [ 0 ] ifFalse: [ 1 ])
+]
+
+{ #category : #private }
+Interop class >> sendStdout [
+
+	Stdout ifNil: [ ^ self ].
+	self write: { '@stdout_written'. StdoutLine. Stdout contents }.
+	Stdout := nil
 ]
 
 { #category : #private }
@@ -90,4 +153,17 @@ Interop class >> stop: code [
 Interop class >> text: value [
 
 	^ value isString ifTrue: [ value ] ifFalse: [ value printString ]
+]
+
+{ #category : #private }
+Interop class >> write: fields [
+
+	| event |
+	event := String streamContents: [ :stream |
+		         fields do: [ :each | stream nextPutAll: (self escape: each) ] separatedBy: [ stream tab ].
+		         stream lf ].
+	"A line that starts again with nothing sent since, such as a loop's condition on the loop's own line, is sent once."
+	(event = LastWritten and: [ fields first = '@line_started' ]) ifTrue: [ ^ self ].
+	Calls nextPutAll: event utf8Encoded.
+	LastWritten := event
 ]
