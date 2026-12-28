@@ -1,6 +1,7 @@
-| folder source line fail |
+| folder runnerFolder source line fail |
 folder := FileSystem workingDirectory.
-(MCSnapshot fromDefinitions: ((folder filesMatching: '*.class.st') flatCollect: [ :file |
+runnerFolder := (Smalltalk os environment at: 'RUNNER_PROGRAM_DIR') asFileReference.
+(MCSnapshot fromDefinitions: (((folder filesMatching: '*.class.st') , (runnerFolder filesMatching: '*.class.st')) flatCollect: [ :file |
 	TonelParser parseString: file contents ])) install.
 source := (folder / 'main.st') contents.
 line := [ :position |

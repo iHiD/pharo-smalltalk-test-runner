@@ -73,7 +73,8 @@ check() {
     fi
 }
 
-expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout') program_started:0 can_move:5 move:6 can_move:5 move:6 can_move:5 turn_left:9 "
+# The maze program prints with the Transcript, so its prints come as events with their lines, in order with its calls.
+expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.stdout_per_line') program_started:0 $(printf '@stdout_written:4\tStarting\\n') can_move:5 move:6 can_move:5 move:6 can_move:5 turn_left:9 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -84,19 +85,19 @@ check "maze: build error output" "$(cat "${work_dir}/build-error-output")" ""
 rm "${work_dir}"/program/*.st
 
 run_program 'ok'
-check "maze, ok: calls" "${received}" "${expected_calls}"
-check "maze, ok: output" "${output}" "Starting Finished after 2 moves "
+check "maze, ok: calls" "${received}" "${expected_calls}$(printf '@stdout_written:10\tFinished after 2 moves\\n') "
+check "maze, ok: output" "${output}" ""
 check "maze, ok: error output" "${error_output}" ""
 check "maze, ok: exit code" "${program_exit_code}" 0
 
 run_program 'done'
 check "maze, done: calls" "${received}" "${expected_calls}"
-check "maze, done: output" "${output}" "Starting "
+check "maze, done: output" "${output}" ""
 check "maze, done: exit code" "${program_exit_code}" 0
 
 run_program 'error\tYou walked into a wall'
 check "maze, error: calls" "${received}" "${expected_calls}"
-check "maze, error: output" "${output}" "Starting "
+check "maze, error: output" "${output}" ""
 check "maze, error: exit code" "${program_exit_code}" 1
 
 echo "syntax-error: the build fails and names the line"
