@@ -81,4 +81,22 @@ If the program stops with an error, the script writes the error to the error out
 
 `bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
 
+### Executed lines
+
+The build loads the classes in `bin/program/` with the program's own, and then compiles `main.st` a second time with `WorldsLinesPlugin` as a parse plugin.
+The compiler hands the plugin the parsed program before it binds any names, and the plugin adds calls to `WorldsLines` to the tree.
+Every node of the student's code keeps its place in `main.st`, so world calls and errors still name the right line.
+If that second compile works, the image holds the traced program and the build leaves `.worlds-traced` in the folder.
+`bin/run-program.sh` then adds `programs.executed_lines` to `@launched`.
+
+- The program sends `@line_started` before the first statement of each line, in `main.st` and in every block, so a loop's body is sent on every pass.
+- An assignment sends `@variable_changed` with the line and the value's `printString`, cut at 200 characters.
+- A block's arguments are sent as it starts, against its first line.
+- A statement that sends a message to a variable, such as `list add: 3`, sends the variable if its `printString` has changed.
+  Messages that only read their receiver, such as `printString`, `do:` and arithmetic, send nothing.
+- After 10,000 lines the program sends `@lines_stopped` and carries on with no more line events.
+
+The events go through the world's `Interop` class (`Interop event:`), so they stay in order with the program's calls.
+If the program has no `Interop`, or one with no `event:`, the program sends no events.
+
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.

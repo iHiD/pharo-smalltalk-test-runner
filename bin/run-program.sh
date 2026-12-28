@@ -20,9 +20,15 @@ fi
 
 # The program inherits this open end of the calls pipe, so a caller that reads
 # the pipe until it closes also reads the program's calls.
+# The build leaves .worlds-traced when the program it built traces its lines.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\tprograms.stdout\n' >&9
+    features='tests.results_per_test programs.stdout'
+    if [ -f "$1/.worlds-traced" ]; then
+        features="${features} programs.executed_lines"
+    fi
+    # shellcheck disable=SC2086
+    printf '@launched%s\n' "$(printf '\t%s' ${features})" >&9
 fi
 
 bin_dir=$(dirname "$(realpath "$0")")

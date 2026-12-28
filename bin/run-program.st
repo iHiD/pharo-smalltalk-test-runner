@@ -9,10 +9,12 @@ program := Smalltalk globals at: #Program.
 		line := context ifNil: [ 0 ] ifNotNil: [
 			source := program sourceCode.
 			((source first: (context sourceNodeExecuted start - 1 min: source size)) occurrencesOf: Character lf) + 1 ].
+		WorldsEvents flush.
 		Transcript flush.
 		Stdio stdout flush.
 		Stdio stderr << 'main.st:' << line printString << ': ' << error description; lf; flush.
 		Smalltalk exit: 1 ].
+WorldsEvents flush.
 Transcript flush.
 Stdio stdout flush.
 Smalltalk exit: 0
