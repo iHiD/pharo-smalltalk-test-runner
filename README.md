@@ -81,4 +81,17 @@ If the program stops with an error, the script writes the error to the error out
 
 `bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
 
+### Stdout per line
+
+Both scripts announce `programs.stdout_per_line`.
+The build loads the classes in `bin/program/` with the program's own, and `bin/run-program.st` puts a `WorldsTranscript` in the `Transcript` global before the program starts.
+
+- Every `Transcript` message, such as `show:`, `print:`, `<<` and `cr`, sends its text as `@stdout_written`, in place of printing it.
+- The line is the one of `main.st` that the program was running, found from the stack, so a print inside a block has the block's line.
+- The world's `Interop` class joins the text printed on one line into one event, which it sends when the text ends a line, the program prints on another line, or another event or call is sent.
+- Text written to `Stdio stdout` still reaches stdout, with no line.
+
+The events go through `Interop`, so they stay in order with the program's calls.
+If the program has no `Interop`, or one with no `stdout:line:`, the `Transcript` prints to stdout as before.
+
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.

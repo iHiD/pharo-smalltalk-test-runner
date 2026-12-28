@@ -10,6 +10,7 @@
 # Writes program.image to the folder: the test runner's Pharo image with the
 # folder's classes loaded and main.st compiled.
 # A syntax error is written to the error output as main.st:<line>: <message>.
+# The image also holds the classes in bin/program/, such as WorldsTranscript.
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -20,14 +21,14 @@ if [ -z "$1" ]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.stdout_per_line\n' > "${INTEROP_CALLS}"
 fi
 
 bin_dir=$(dirname "$(realpath "$0")")
 
 cd "$1" || exit 1
 cp "${bin_dir}/../Pharo.image" program.image || exit 1
-pharo-vm program.image st --save --quit "${bin_dir}/build-program.st"
+RUNNER_PROGRAM_DIR="${bin_dir}/program" pharo-vm program.image st --save --quit "${bin_dir}/build-program.st"
 build_exit_code=$?
 
 # An image with no program in it is of no use to run-program.sh.
