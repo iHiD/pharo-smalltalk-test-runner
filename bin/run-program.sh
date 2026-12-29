@@ -23,7 +23,7 @@ fi
 # The build leaves .worlds-traced when the program it built traces its lines.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    features='tests.results_per_test programs.stdout'
+    features='tests.results_per_test programs.stdout programs.structured_errors programs.stdout_per_line'
     if [ -f "$1/.worlds-traced" ]; then
         features="${features} programs.executed_lines"
     fi

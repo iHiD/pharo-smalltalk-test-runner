@@ -80,7 +80,7 @@ check() {
 }
 
 # The maze program is traced, so its calls come with the lines it runs and the values it sets.
-expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.executed_lines') program_started:0 @line_started:3 $(printf '@variable_changed:3\tmoves\t0') @line_started:4 @line_started:5 can_move:5 @line_started:6 move:6 @line_started:7 $(printf '@variable_changed:7\tmoves\t1') @line_started:5 can_move:5 @line_started:6 move:6 @line_started:7 $(printf '@variable_changed:7\tmoves\t2') @line_started:5 can_move:5 @line_started:9 turn_left:9"
+expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.structured_errors\tprograms.stdout_per_line\tprograms.executed_lines') program_started:0 @line_started:3 $(printf '@variable_changed:3\tmoves\t0') @line_started:4 $(printf '@stdout_written:4\tStarting\\n') @line_started:5 can_move:5 @line_started:6 move:6 @line_started:7 $(printf '@variable_changed:7\tmoves\t1') @line_started:5 can_move:5 @line_started:6 move:6 @line_started:7 $(printf '@variable_changed:7\tmoves\t2') @line_started:5 can_move:5 @line_started:9 turn_left:9"
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -91,26 +91,26 @@ check "maze: build error output" "$(cat "${work_dir}/build-error-output")" ""
 rm "${work_dir}"/program/*.st
 
 run_program 'ok'
-check "maze, ok: calls" "${received}" "${expected_calls} @line_started:10 "
-check "maze, ok: output" "${output}" "Starting Finished after 2 moves "
+check "maze, ok: calls" "${received}" "${expected_calls} @line_started:10 $(printf '@stdout_written:10\tFinished after 2 moves\\n') "
+check "maze, ok: output" "${output}" ""
 check "maze, ok: error output" "${error_output}" ""
 check "maze, ok: exit code" "${program_exit_code}" 0
 
 run_program 'done'
 check "maze, done: calls" "${received}" "${expected_calls} "
-check "maze, done: output" "${output}" "Starting "
+check "maze, done: output" "${output}" ""
 check "maze, done: exit code" "${program_exit_code}" 0
 
 run_program 'error\tYou walked into a wall'
 check "maze, error: calls" "${received}" "${expected_calls} "
-check "maze, error: output" "${output}" "Starting "
+check "maze, error: output" "${output}" ""
 check "maze, error: exit code" "${program_exit_code}" 1
 
 echo "lines: a block called as a function, and messages that change a variable"
 build_program program-tests/lines program-tests/maze
 check "lines: build exit code" "${build_exit_code}" 0
 run_program 'ok'
-check "lines: calls" "${received}" "$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.executed_lines') program_started:0 @line_started:3 $(printf '@variable_changed:3\twalk\t[ :n |\\n\\tn timesRepeat: [ Maze move ].\\n\\tn * 10 ]') @line_started:6 $(printf '@variable_changed:6\tlist\tan OrderedCollection()') @line_started:7 $(printf '@variable_changed:7\tlist\tan OrderedCollection(3 4)') @line_started:8 $(printf '@variable_changed:8\tsum\t0') $(printf '@variable_changed:8\teach\t3') @line_started:8 $(printf '@variable_changed:8\tsum\t3') $(printf '@variable_changed:8\teach\t4') $(printf '@variable_changed:8\ttotal\t7') @line_started:9 @line_started:4 $(printf '@variable_changed:4\tn\t2') @line_started:4 move:4 @line_started:4 move:4 @line_started:5 $(printf '@variable_changed:9\tsteps\t20') @line_started:10 turn_left:10 move:10 "
+check "lines: calls" "${received}" "$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.structured_errors\tprograms.stdout_per_line\tprograms.executed_lines') program_started:0 @line_started:3 $(printf '@variable_changed:3\twalk\t[ :n |\\n\\tn timesRepeat: [ Maze move ].\\n\\tn * 10 ]') @line_started:6 $(printf '@variable_changed:6\tlist\tan OrderedCollection()') @line_started:7 $(printf '@variable_changed:7\tlist\tan OrderedCollection(3 4)') @line_started:8 $(printf '@variable_changed:8\tsum\t0') $(printf '@variable_changed:8\teach\t3') @line_started:8 $(printf '@variable_changed:8\tsum\t3') $(printf '@variable_changed:8\teach\t4') $(printf '@variable_changed:8\ttotal\t7') @line_started:9 @line_started:4 $(printf '@variable_changed:4\tn\t2') @line_started:4 move:4 @line_started:4 move:4 @line_started:5 $(printf '@variable_changed:9\tsteps\t20') @line_started:10 turn_left:10 move:10 "
 check "lines: exit code" "${program_exit_code}" 0
 
 echo "line-limit: lines stop being sent after 10,000"
@@ -123,6 +123,7 @@ echo "syntax-error: the build fails and names the line"
 build_program program-tests/syntax-error
 check "syntax-error: build exit code" "${build_exit_code}" 1
 check "syntax-error: build error output" "$(cat "${work_dir}/build-error-output")" "main.st:3: ']' expected"
+check "syntax-error: build events" "$(tail -n +2 "${work_dir}/build-events")" "$(printf '@error_raised\tsyntax\t3\t\t%s\tfile\tmain.st\tstart_column\t1\traw\tmain.st:3: %s' "']' expected" "']' expected")"
 
 echo "syntax-error: a run of a program that was never built"
 run_program 'ok'
@@ -133,12 +134,14 @@ echo "unknown-name: the build fails and names the line"
 build_program program-tests/unknown-name
 check "unknown-name: build exit code" "${build_exit_code}" 1
 check "unknown-name: build error output" "$(cat "${work_dir}/build-error-output")" "main.st:3: Unknown name Maez"
+check "unknown-name: build events" "$(tail -n +2 "${work_dir}/build-events")" "$(printf '@error_raised\tcompile\t3\t\tUnknown name Maez\tfile\tmain.st\tstart_column\t1\traw\tmain.st:3: Unknown name Maez')"
 
 echo "runtime-error: the run fails and names the line"
-build_program program-tests/runtime-error
+build_program program-tests/runtime-error program-tests/maze
 check "runtime-error: build exit code" "${build_exit_code}" 0
 run_program 'ok'
-check "runtime-error: output" "${output}" "Starting 10 "
+check "runtime-error: calls" "${received}" "$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.structured_errors\tprograms.stdout_per_line\tprograms.executed_lines') program_started:0 @line_started:1 $(printf '@stdout_written:1\tStarting\\n') @line_started:2 @line_started:3 $(printf '@variable_changed:3\teach\t1') $(printf '@stdout_written:3\t10\\n') @line_started:3 $(printf '@variable_changed:3\teach\t0') $(printf '@error_raised:runtime\t3\tZeroDivide\tZeroDivide\tfile\tmain.st\traw\tmain.st:3: ZeroDivide') $(printf '@error_frame_added:3\tmain.st\tblock in main') $(printf '@error_frame_added:2\tmain.st\tmain') "
+check "runtime-error: output" "${output}" ""
 check "runtime-error: error output" "${error_output}" "main.st:3: ZeroDivide "
 check "runtime-error: exit code" "${program_exit_code}" 1
 

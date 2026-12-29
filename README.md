@@ -99,4 +99,31 @@ If that second compile works, the image holds the traced program and the build l
 The events go through the world's `Interop` class (`Interop event:`), so they stay in order with the program's calls.
 If the program has no `Interop`, or one with no `event:`, the program sends no events.
 
+### Structured errors
+
+Both scripts announce `programs.structured_errors`, and send each error on the calls pipe as well as to the error output.
+
+- A syntax error or an unknown capitalised name stops the build, which sends `@error_raised` of the kind `syntax` or `compile`, with the line, the compiler's message, `file`, `start_column` and `raw`.
+  Pharo writes it to `.worlds-build-events`, and `bin/build-program.sh` passes it on after `@launched`.
+- An `Error` or a `Halt` that stops the run sends `@error_raised` of the kind `runtime`, with the line, the error's class as its type and its `messageText` as its message.
+- One `@error_frame_added` follows for each context of `main.st` on the stack, innermost first.
+  The function is `main` for the program itself and `block in main` for a block.
+  Contexts of the world's classes and of Pharo's own are left out.
+
+The events of the run go through the world's `Interop` class (`Interop event:`), so they stay in order with the program's calls.
+If the program has no `Interop`, or one with no `event:`, the run sends no events.
+
+### Stdout per line
+
+Both scripts announce `programs.stdout_per_line`.
+The build loads the classes in `bin/program/` with the program's own, and `bin/run-program.st` puts a `WorldsTranscript` in the `Transcript` global before the program starts.
+
+- Every `Transcript` message, such as `show:`, `print:`, `<<` and `cr`, sends its text as `@stdout_written`, in place of printing it.
+- The line is the one of `main.st` that the program was running, found from the stack, so a print inside a block has the block's line.
+- The world's `Interop` class joins the text printed on one line into one event, which it sends when the text ends a line, the program prints on another line, or another event or call is sent.
+- Text written to `Stdio stdout` still reaches stdout, with no line.
+
+The events go through `Interop`, so they stay in order with the program's calls.
+If the program has no `Interop`, or one with no `stdout:line:`, the `Transcript` prints to stdout as before.
+
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
